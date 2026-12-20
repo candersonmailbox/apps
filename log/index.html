@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Health Log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Health Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f4f5f2; --card: #ffffff; --ink: #1c2321; --muted: #66706c; --line: #dfe3de;
+    --accent: #1f6f5c; --accent-ink: #ffffff; --soft: #e6f0ec; --warn: #b4541a; --bad: #a3282f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121614; --card: #1c2220; --ink: #e9eeeb; --muted: #98a39e; --line: #2c3532;
+            --accent: #4fb399; --accent-ink: #0c1512; --soft: #223630; --warn: #e0965c; --bad: #e57a80; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 24px) env(safe-area-inset-left); }
+  #app { max-width: 560px; margin: 0 auto; padding: 12px 14px 40px; }
+  header.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  header.bar h1 { font-size: 20px; margin: 0; flex: 1; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 12px;
+    padding: 14px 16px; font-weight: 600; width: 100%; }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  .btn.small { width: auto; padding: 8px 12px; border-radius: 10px; font-weight: 500; }
+  .btn:disabled { opacity: .5; }
+  .link { background: none; border: 0; color: var(--accent); padding: 6px 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 12px;
+    text-align: left; font-weight: 600; }
+  .tile small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .tile.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .tile.primary small { color: inherit; opacity: .85; }
+  label.f { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 14px; }
+  label.f span { font-weight: 400; color: var(--muted); }
+  input[type=text], input[type=email], input[type=password], input[type=number], input[type=date],
+  input[type=datetime-local], textarea {
+    width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 12px; -webkit-appearance: none; appearance: none; }
+  textarea { min-height: 70px; resize: vertical; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 13px; font-size: 15px; }
+  .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row > .grow { flex: 1; }
+  .dairy { display: grid; grid-template-columns: 92px 1fr; gap: 6px 8px; align-items: center; }
+  .dairy .chip { padding: 6px 10px; font-size: 14px; }
+  .slider { display: grid; grid-template-columns: 92px 1fr 30px; gap: 8px; align-items: center; margin: 10px 0; }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 30px; }
+  .daynav { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  .daynav .day { flex: 1; text-align: center; font-weight: 600; }
+  .daynav button { background: var(--card); border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 40px; font-size: 18px; }
+  .entry { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .entry:first-child { border-top: 0; }
+  .entry .t { width: 58px; color: var(--muted); font-size: 13px; padding-top: 2px; flex: none; }
+  .entry .b { flex: 1; min-width: 0; }
+  .entry .k { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .entry .d { overflow-wrap: anywhere; }
+  .entry .x { background: none; border: 0; color: var(--muted); padding: 0 4px; font-size: 14px; flex: none; }
+  .entry .x.arm { color: var(--bad); font-weight: 600; }
+  .badge { display: inline-block; font-size: 12px; border-radius: 6px; padding: 1px 6px; margin: 2px 4px 0 0; background: var(--soft); }
+  .badge.warn { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
+  .muted { color: var(--muted); }
+  .hide { display: none !important; }
+  #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; text-align: center; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--bad); color: #fff; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions .btn.ghost { width: auto; }
+  .check { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; }
+  .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+/* ---------- Configuration ---------- */
+const SUPABASE_URL = 'https://dgvcszylpworfvkigpge.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_UCV66jaRkoBUUP2La1hlsg_hrnsiDcG';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ---------- Small helpers ---------- */
+const app = document.getElementById('app');
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === false || v == null) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(3)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const pad = n => String(n).padStart(2, '0');
+const dayStr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localInput = d => `${dayStr(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const isToday = d => dayStr(d) === dayStr(new Date());
+const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const txt = v => { const s = (v || '').trim(); return s === '' ? null : s; };
+const num = v => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', isErr ? 5000 : 1800);
+}
+
+/* Single-choice chips. opts: [[value, label], ...] */
+function chipGroup(opts, initial, cfg = {}) {
+  let value = initial ?? null;
+  const node = h('div', { class: 'chips' });
+  const paint = () => [...node.children].forEach((c, i) => c.classList.toggle('on', opts[i][0] === value));
+  opts.forEach(([v, label]) => node.append(h('button', { type: 'button', class: 'chip', onclick: () => {
+    value = (cfg.optional && value === v) ? null : v; paint(); cfg.onchange && cfg.onchange(value);
+  } }, label)));
+  paint();
+  return { node, get: () => value, set: v => { value = v ?? null; paint(); } };
+}
+/* Multi-choice chips */
+function chipMulti(opts) {
+  const on = new Set();
+  const node = h('div', { class: 'chips' });
+  const paint = () => [...node.children].forEach((c, i) => c.classList.toggle('on', on.has(opts[i])));
+  opts.forEach(v => node.append(h('button', { type: 'button', class: 'chip', onclick: () => {
+    on.has(v) ? on.delete(v) : on.add(v); paint();
+  } }, v)));
+  return { node, get: () => [...on], set: arr => { on.clear(); (arr || []).filter(v => opts.includes(v)).forEach(v => on.add(v)); paint(); } };
+}
+function slider(label, initial = 0, max = 10) {
+  const input = h('input', { type: 'range', min: 0, max, step: 1, value: initial });
+  const out = h('output', {}, String(initial));
+  input.addEventListener('input', () => out.textContent = input.value);
+  return { node: h('div', { class: 'slider' }, h('span', {}, label), input, out), get: () => Number(input.value) };
+}
+const field = (label, hint, control) => [h('label', { class: 'f' }, label, hint ? h('span', {}, ' ' + hint) : null), control];
+
+/* ---------- State ---------- */
+let user = null;
+let viewDay = startOfDay(new Date());
+let savedMeals = [];
+const defaultWhen = () => {
+  if (isToday(viewDay)) return new Date();
+  const d = new Date(viewDay); d.setHours(12, 0, 0, 0); return d;
+};
+const whenField = () => h('input', { type: 'datetime-local', value: localInput(defaultWhen()) });
+const whenISO = input => new Date(input.value).toISOString();
+
+/* ---------- Shell ---------- */
+function screen(title, body, onBack) {
+  app.replaceChildren(
+    h('header', { class: 'bar' },
+      onBack ? h('button', { class: 'link', onclick: onBack }, '‹ Back') : null,
+      h('h1', {}, title),
+      !onBack && user ? h('button', { class: 'link', onclick: signOut }, 'Sign out') : null),
+    ...[body].flat());
+  window.scrollTo(0, 0);
+}
+function formScreen(title, fields, onSave) {
+  const save = h('button', { class: 'btn', type: 'button' }, 'Save');
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try { const ok = await onSave(); if (ok !== false) { toast('Saved'); home(); return; } }
+    catch (e) { toast(e.message || String(e), true); }
+    save.disabled = false;
+  });
+  screen(title, [h('div', {}, fields), h('div', { class: 'actions' },
+    h('button', { class: 'btn ghost', type: 'button', onclick: home }, 'Cancel'), save)], home);
+}
+async function run(q) { const { data, error } = await q; if (error) throw new Error(error.message); return data; }
+
+/* ---------- Sign in ---------- */
+function loginScreen() {
+  const email = h('input', { type: 'email', autocomplete: 'username', placeholder: 'Email' });
+  const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
+  const btn = h('button', { class: 'btn', type: 'submit' }, 'Sign in');
+  const form = h('form', { class: 'card' }, field('Email', null, email), field('Password', null, pw), h('div', { class: 'actions' }, btn));
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault(); btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
+    btn.disabled = false;
+    if (error) toast(error.message, true);
+  });
+  screen('Health Log', form);
+}
+async function signOut() { await sb.auth.signOut(); }
+
+/* ---------- Home: quick actions + the day's entries ---------- */
+async function home() {
+  const list = h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Loading…'));
+  const label = isToday(viewDay) ? 'Today' : viewDay.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const go = n => { viewDay = addDays(viewDay, n); home(); };
+  screen('Health Log', [
+    h('div', { class: 'daynav' },
+      h('button', { onclick: () => go(-1), 'aria-label': 'Previous day' }, '‹'),
+      h('div', { class: 'day' }, label),
+      h('button', { onclick: () => go(1), disabled: isToday(viewDay), 'aria-label': 'Next day' }, '›')),
+    h('div', { class: 'grid' },
+      h('button', { class: 'tile primary', onclick: () => mealForm() }, 'Log a meal', h('small', {}, 'Food and drink')),
+      h('button', { class: 'tile primary', onclick: symptomForm }, 'Check in', h('small', {}, 'How I feel')),
+      h('button', { class: 'tile', onclick: activityForm }, 'Activity', h('small', {}, 'Walk or hike')),
+      h('button', { class: 'tile', onclick: stoolForm }, 'Stool', h('small', {}, 'Type and sticky')),
+      h('button', { class: 'tile', onclick: intakeForm }, 'Supplement', h('small', {}, 'Fiber, etc.')),
+      h('button', { class: 'tile', onclick: dayForm }, 'Day notes', h('small', {}, 'Sleep, stress, illness'))),
+    list]);
+  try { list.replaceChildren(...await dayEntries()); }
+  catch (e) { list.replaceChildren(h('div', { class: 'muted' }, 'Could not load entries: ' + e.message)); }
+}
+
+const DAIRY = [['dairy_cheese', 'Cheese'], ['dairy_butter', 'Butter'], ['dairy_yogurt', 'Yogurt'], ['dairy_sour_cream', 'Sour cream'],
+               ['dairy_milk', 'Milk'], ['dairy_cream', 'Cream'], ['dairy_other', 'Other']];
+const AMT = ['', 'a little', 'normal', 'a lot'];
+const SOURCE = { home_clean: 'Home, clean', home_risk: 'Home, risk item', outside: 'Outside', packaged: 'Packaged' };
+
+async function dayEntries() {
+  const from = startOfDay(viewDay).toISOString(), to = addDays(viewDay, 1).toISOString();
+  const win = (table, col) => run(sb.from(table).select('*').gte(col, from).lt(col, to).order(col));
+  const [meals, symptoms, stools, acts, intake, days] = await Promise.all([
+    win('health_meals', 'eaten_at'), win('health_symptoms', 'logged_at'), win('health_stools', 'logged_at'),
+    win('health_activity', 'started_at'), win('health_intake', 'taken_at'),
+    run(sb.from('health_days').select('*').eq('day', dayStr(viewDay)))]);
+  const items = [];
+  for (const m of meals) {
+    const dairy = DAIRY.filter(([k]) => m[k] > 0).map(([k, l]) => `${l.toLowerCase()} (${AMT[m[k]]})`);
+    items.push({ at: m.eaten_at, kind: m.meal_type || 'meal', table: 'health_meals', id: m.id,
+      text: m.description || '(no description)',
+      badges: [[SOURCE[m.source]], m.nightshade_risk !== 'none' ? ['Nightshade: ' + m.nightshade_risk, true] : null,
+               dairy.length ? ['Dairy: ' + dairy.join(', ')] : null, m.lactaid_taken ? ['Lactaid'] : null,
+               m.confidence ? ['Confidence ' + m.confidence + '/5'] : null, ...(m.tags || []).map(t => [t])] });
+  }
+  for (const s of symptoms) {
+    const parts = [['Gut', s.gut], ['L hip', s.left_hip], ['Lumbar', s.lumbar], ['Joints', s.joints]]
+      .filter(p => p[1] != null).map(p => `${p[0]} ${p[1]}`);
+    items.push({ at: s.logged_at, kind: 'check-in', table: 'health_symptoms', id: s.id,
+      text: [s.overall_feeling != null ? `Overall ${s.overall_feeling}/10` : null, ...parts, s.gas != null ? `Gas ${s.gas}/3` : null]
+        .filter(Boolean).join(' · ') + (s.notes ? ` — ${s.notes}` : ''), badges: [] });
+  }
+  for (const s of stools) items.push({ at: s.logged_at, kind: 'stool', table: 'health_stools', id: s.id,
+    text: [s.bristol ? `Type ${s.bristol}` : null, s.sticky ? 'sticky' : null, s.notes].filter(Boolean).join(', ') || 'Logged', badges: [] });
+  for (const a of acts) items.push({ at: a.started_at, kind: a.activity_type, table: 'health_activity', id: a.id,
+    text: [a.route, a.distance_miles != null ? `${a.distance_miles} mi` : null, a.duration_min != null ? `${a.duration_min} min` : null,
+           a.effort ? `effort ${a.effort}/5` : null, a.notes].filter(Boolean).join(', ') || 'Logged', badges: [] });
+  for (const i of intake) items.push({ at: i.taken_at, kind: 'supplement', table: 'health_intake', id: i.id,
+    text: [i.item, i.dose, i.notes].filter(Boolean).join(', '), badges: [] });
+  items.sort((a, b) => a.at < b.at ? -1 : 1);
+
+  const out = [];
+  const d = days[0];
+  if (d) out.push(entryRow('Day', 'day notes', [d.illness ? 'ill' : null, d.travel ? 'travel' : null,
+      d.sleep_hours != null ? `sleep ${d.sleep_hours} h` : null, d.sleep_quality ? `sleep quality ${d.sleep_quality}/5` : null,
+      d.stress ? `stress ${d.stress}/5` : null, d.alcohol_drinks != null ? `${d.alcohol_drinks} drinks` : null, d.notes]
+      .filter(Boolean).join(', ') || 'Logged', [], () => sb.from('health_days').delete().eq('day', d.day)));
+  for (const it of items) out.push(entryRow(timeOf(it.at), it.kind, it.text, it.badges.filter(Boolean),
+    () => sb.from(it.table).delete().eq('id', it.id)));
+  return out.length ? out : [h('div', { class: 'muted' }, 'Nothing logged for this day yet.')];
+}
+function entryRow(time, kind, text, badges, del) {
+  const x = h('button', { class: 'x', 'aria-label': 'Delete entry' }, '✕');
+  let armed = false, timer;
+  x.addEventListener('click', async () => {
+    if (!armed) { armed = true; x.textContent = 'Delete?'; x.classList.add('arm');
+      timer = setTimeout(() => { armed = false; x.textContent = '✕'; x.classList.remove('arm'); }, 3000); return; }
+    clearTimeout(timer);
+    try { await run(del()); toast('Deleted'); home(); } catch (e) { toast(e.message, true); }
+  });
+  return h('div', { class: 'entry' }, h('div', { class: 't' }, time),
+    h('div', { class: 'b' }, h('div', { class: 'k' }, kind), h('div', { class: 'd' }, text),
+      h('div', {}, badges.map(([b, warn]) => h('span', { class: 'badge' + (warn ? ' warn' : '') }, b)))), x);
+}
+
+/* ---------- Meal ---------- */
+function guessMealType(d) { const t = d.getHours() + d.getMinutes() / 60; return t < 10.5 ? 'breakfast' : t < 15 ? 'lunch' : t < 21 ? 'dinner' : 'snack'; }
+function mealForm() {
+  const when = whenField();
+  const type = chipGroup([['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack'], ['drink', 'Drink']], guessMealType(new Date(when.value)));
+  const desc = h('textarea', { placeholder: 'What was it?' });
+  const ingredients = h('textarea', { placeholder: 'Ingredients worth noting (sauces, mayo, seasoning, starches…)' });
+  const ns = chipGroup([['none', 'None'], ['possible', 'Possible'], ['likely', 'Likely'], ['confirmed', 'Confirmed']], 'none', { onchange: sync });
+  const nsNotes = h('input', { type: 'text', placeholder: 'What is the suspect? e.g. "spices" on label' });
+  const conf = chipGroup([[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], null, { optional: true });
+  const fig = chipGroup([['safe', 'Safe'], ['flagged', 'Flagged'], ['unknown', 'Not scanned']], null, { optional: true });
+  const figNotes = h('input', { type: 'text', placeholder: 'What did FIG flag?' });
+  const dairy = Object.fromEntries(DAIRY.map(([k]) => [k, chipGroup([[0, '–'], [1, 'little'], [2, 'normal'], [3, 'lot']], 0)]));
+  const lactaid = h('input', { type: 'checkbox' });
+  const tags = chipMulti(['beans', 'alcohol', 'fried', 'sauce or dressing', 'fast food', 'leftovers']);
+  const moreTags = h('input', { type: 'text', placeholder: 'Other tags, comma separated' });
+  const saveAs = h('input', { type: 'checkbox' });
+  const saveName = h('input', { type: 'text', placeholder: 'Name for this regular meal' });
+  let savedId = null;
+
+  const nsNotesWrap = h('div', {}, field('Suspected ingredient', null, nsNotes));
+  const confWrap = h('div', {}, field('Confidence it was clean', '1 = guessing, 5 = certain', conf.node));
+  const figWrap = h('div', {}, field('FIG result', null, fig.node), field('FIG notes', null, figNotes));
+  const saveNameWrap = h('div', {}, saveName);
+  const source = chipGroup(Object.entries(SOURCE), 'home_clean', { onchange: v => {
+    if (v === 'home_clean') ns.set('none');
+    if (v === 'home_risk' && ns.get() === 'none') ns.set('possible');
+    sync();
+  } });
+  function sync() {
+    const s = source.get();
+    nsNotesWrap.classList.toggle('hide', ns.get() === 'none');
+    confWrap.classList.toggle('hide', s === 'home_clean');
+    figWrap.classList.toggle('hide', s !== 'packaged');
+    saveNameWrap.classList.toggle('hide', !saveAs.checked);
+  }
+  saveAs.addEventListener('change', sync);
+
+  const savedNode = savedMeals.length ? chipGroup(savedMeals.map(m => [m.id, m.name]), null, { optional: true, onchange: id => {
+    savedId = id; const m = savedMeals.find(x => x.id === id); if (!m) return;
+    desc.value = m.description || m.name; ingredients.value = m.ingredient_notes || '';
+    source.set(m.source); ns.set(m.nightshade_risk); DAIRY.forEach(([k]) => dairy[k].set(m[k]));
+    tags.set(m.tags); moreTags.value = (m.tags || []).filter(t => !tags.get().includes(t)).join(', ');
+    sync();
+  } }) : null;
+
+  formScreen('Log a meal', [
+    savedNode ? field('Regular meals', 'tap to fill in', savedNode.node) : null,
+    field('When', null, when),
+    field('Meal', null, type.node),
+    field('Where it came from', null, source.node),
+    field('What I ate', null, desc),
+    field('Ingredient notes', 'optional', ingredients),
+    field('Nightshade risk', null, ns.node), nsNotesWrap, confWrap, figWrap,
+    field('Dairy', 'amount by type', h('div', { class: 'dairy' }, DAIRY.map(([k, l]) => [h('span', {}, l), dairy[k].node]))),
+    h('label', { class: 'check' }, lactaid, 'Took Lactaid with this'),
+    field('Tags', 'optional', tags.node), h('div', { style: 'margin-top:8px' }, moreTags),
+    h('label', { class: 'check' }, saveAs, 'Save as a regular meal'), saveNameWrap,
+  ], async () => {
+    if (!txt(desc.value)) { toast('Add a short description', true); return false; }
+    const allTags = [...new Set([...tags.get(), ...moreTags.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)])];
+    const shared = { description: txt(desc.value), ingredient_notes: txt(ingredients.value), source: source.get(),
+      nightshade_risk: ns.get(), tags: allTags, ...Object.fromEntries(DAIRY.map(([k]) => [k, dairy[k].get()])) };
+    if (saveAs.checked) {
+      const name = txt(saveName.value) || shared.description.slice(0, 40);
+      const row = await run(sb.from('health_saved_meals').insert({ name, ...shared }).select().single());
+      savedMeals.push(row); savedMeals.sort((a, b) => a.name.localeCompare(b.name)); savedId = row.id;
+    }
+    const s = source.get();
+    await run(sb.from('health_meals').insert({ ...shared, eaten_at: whenISO(when), meal_type: type.get(), saved_meal_id: savedId,
+      nightshade_notes: ns.get() === 'none' ? null : txt(nsNotes.value),
+      confidence: s === 'home_clean' ? null : conf.get(), lactaid_taken: lactaid.checked,
+      fig_result: s === 'packaged' ? fig.get() : null, fig_notes: s === 'packaged' ? txt(figNotes.value) : null }));
+  });
+  sync();
+}
+
+/* ---------- Symptom check-in ---------- */
+function symptomForm() {
+  const when = whenField();
+  const overall = chipGroup([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, String(n)]), null, { optional: true });
+  const gut = slider('Gut'), hip = slider('Left hip'), lumbar = slider('Lumbar'), joints = slider('Joints');
+  const gas = chipGroup([[0, 'None'], [1, 'Some'], [2, 'More than usual'], [3, 'A lot']], null, { optional: true });
+  const notes = h('textarea', { placeholder: 'Anything worth describing' });
+  formScreen('Check in', [
+    field('When', null, when),
+    field('Overall', '1 = rough, 10 = great', overall.node),
+    field('Discomfort', '0 = none, 10 = worst', h('div', {}, gut.node, hip.node, lumbar.node, joints.node)),
+    field('Gas', null, gas.node),
+    field('Notes', 'optional', notes),
+  ], () => run(sb.from('health_symptoms').insert({ logged_at: whenISO(when), overall_feeling: overall.get(),
+      gut: gut.get(), left_hip: hip.get(), lumbar: lumbar.get(), joints: joints.get(), gas: gas.get(), notes: txt(notes.value) })));
+}
+
+/* ---------- Activity ---------- */
+function activityForm() {
+  const when = whenField();
+  const type = chipGroup([['walk', 'Walk'], ['hike', 'Hike'], ['other', 'Other']], 'walk');
+  const route = h('input', { type: 'text', placeholder: 'e.g. hill, full loop' });
+  const dist = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '0', placeholder: 'Miles' });
+  const dur = h('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0', placeholder: 'Minutes' });
+  const effort = chipGroup([[1, '1 easy'], [2, '2'], [3, '3'], [4, '4'], [5, '5 hard']], null, { optional: true });
+  const notes = h('textarea', {});
+  formScreen('Activity', [
+    field('When', null, when), field('Type', null, type.node), field('Route', 'optional', route),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Distance', null, dist)), h('div', { class: 'grow' }, field('Duration', null, dur))),
+    field('Effort', null, effort.node), field('Notes', 'optional', notes),
+  ], () => run(sb.from('health_activity').insert({ started_at: whenISO(when), activity_type: type.get(), route: txt(route.value),
+      distance_miles: num(dist.value), duration_min: num(dur.value), effort: effort.get(), notes: txt(notes.value) })));
+}
+
+/* ---------- Stool ---------- */
+function stoolForm() {
+  const when = whenField();
+  const bristol = chipGroup([[1, '1 hard lumps'], [2, '2 lumpy'], [3, '3 cracked'], [4, '4 smooth'], [5, '5 soft blobs'], [6, '6 mushy'], [7, '7 liquid']], null, { optional: true });
+  const sticky = h('input', { type: 'checkbox' });
+  const notes = h('input', { type: 'text' });
+  formScreen('Stool', [
+    field('When', null, when), field('Type', 'Bristol scale', bristol.node),
+    h('label', { class: 'check' }, sticky, 'Sticky'), field('Notes', 'optional', notes),
+  ], () => run(sb.from('health_stools').insert({ logged_at: whenISO(when), bristol: bristol.get(), sticky: sticky.checked, notes: txt(notes.value) })));
+}
+
+/* ---------- Supplements ---------- */
+function intakeForm() {
+  const when = whenField();
+  const item = h('input', { type: 'text', placeholder: 'e.g. Fiber' });
+  const quick = chipGroup([['Fiber', 'Fiber'], ['Lactaid', 'Lactaid']], null, { optional: true, onchange: v => { if (v) item.value = v; } });
+  const dose = h('input', { type: 'text', placeholder: 'e.g. 2 capsules' });
+  const notes = h('input', { type: 'text' });
+  formScreen('Supplement', [
+    field('When', null, when), field('What', null, quick.node), h('div', { style: 'margin-top:8px' }, item),
+    field('Dose', 'optional', dose), field('Notes', 'optional', notes),
+  ], async () => {
+    if (!txt(item.value)) { toast('Enter what you took', true); return false; }
+    await run(sb.from('health_intake').insert({ taken_at: whenISO(when), item: txt(item.value), dose: txt(dose.value), notes: txt(notes.value) }));
+  });
+}
+
+/* ---------- Day notes (one per day, saving again updates it) ---------- */
+async function dayForm() {
+  let d = {};
+  try { d = (await run(sb.from('health_days').select('*').eq('day', dayStr(viewDay))))[0] || {}; } catch (e) { toast(e.message, true); }
+  const ill = h('input', { type: 'checkbox' }); ill.checked = !!d.illness;
+  const travel = h('input', { type: 'checkbox' }); travel.checked = !!d.travel;
+  const sleep = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', min: '0', max: '24', placeholder: 'Hours', value: d.sleep_hours ?? '' });
+  const five = () => [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']];
+  const quality = chipGroup(five(), d.sleep_quality ?? null, { optional: true });
+  const stress = chipGroup(five(), d.stress ?? null, { optional: true });
+  const drinks = h('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0', placeholder: 'Drinks', value: d.alcohol_drinks ?? '' });
+  const notes = h('textarea', {}); notes.value = d.notes || '';
+  formScreen('Day notes', [
+    h('div', { class: 'muted' }, viewDay.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })),
+    h('label', { class: 'check' }, ill, 'Sick or fighting a bug'), h('label', { class: 'check' }, travel, 'Traveling'),
+    field('Sleep last night', null, sleep), field('Sleep quality', '1 = poor, 5 = great', quality.node),
+    field('Stress', '1 = low, 5 = high', stress.node), field('Alcohol', null, drinks), field('Notes', 'optional', notes),
+  ], () => run(sb.from('health_days').upsert({ day: dayStr(viewDay), illness: ill.checked, travel: travel.checked,
+      sleep_hours: num(sleep.value), sleep_quality: quality.get(), stress: stress.get(), alcohol_drinks: num(drinks.value),
+      notes: txt(notes.value) }, { onConflict: 'user_id,day' })));
+}
+
+/* ---------- Start ---------- */
+sb.auth.onAuthStateChange((_event, session) => {
+  const next = session ? session.user : null;
+  if (next && user && next.id === user.id) return;     // token refresh, nothing to redraw
+  user = next;
+  if (!user) { loginScreen(); return; }
+  setTimeout(async () => {                              // run outside the auth callback
+    try { savedMeals = await run(sb.from('health_saved_meals').select('*').eq('active', true).order('name')); }
+    catch (e) { toast(e.message, true); }
+    home();
+  }, 0);
+});
+</script>
+</body>
+</html>
